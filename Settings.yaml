@@ -25,7 +25,7 @@ SourceFileExtension           : 'luau'   # Typically, 'Lua' or 'Luau'.
 # ------------------------------------------------------------------------------
 # CLI Arguments & Directory Overrides (CLI: --Target, --Script, --AllDescendants)
 # ------------------------------------------------------------------------------
-TargetDirectory               : ~        # Equivalent to `--Target` / `-p`. Absolute or relative path where Game files are stored (e.g. 'C:/Users/User/Desktop/Game'). If null (~), defaults to 'Silicon/Game'.
+TargetDirectory               : 'C:\Dev\App\workspace\ervum-games'        # Equivalent to `--Target` / `-p`. Absolute or relative path where Game files are stored (e.g. 'C:/Users/User/Desktop/Game'). If null (~), defaults to 'Silicon/Game'.
 ScriptToSynchronize           : ~        # Equivalent to `--Script` / `-S`. Path to a specific script to process along with its ancestry. If null (~), all scripts are processed.
 CustomSettingsPath            : ~        # Equivalent to `--Settings` / `-s`. Path to an alternative Settings.yaml configuration file.
 

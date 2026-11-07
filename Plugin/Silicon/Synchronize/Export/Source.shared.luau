@@ -363,6 +363,7 @@ return function(ObjectToSynchronize: Instance?, IsLIVE: boolean?): ()
 	Connect.PostSettings({
 		SynchronizeAllDescendants = LocalSyncAllDescendants,
 		SyncAllDescendants        = LocalSyncAllDescendants,
+		TargetDirectory           = (Settings.TargetDirectory or ''),
 	});
 
 	local RemoteSettings: any = Connect.GetSettings();

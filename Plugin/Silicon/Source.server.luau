@@ -103,6 +103,13 @@ end
 
 Settings.ConflictMode = LoadedConflictMode;
 
+local LoadedTargetDirectory: string = LoadPersistedStringSetting(
+	'Silicon_TargetDirectory',
+	(Settings.TargetDirectory or '')
+);
+
+Settings.TargetDirectory = (LoadedTargetDirectory ~= '') and LoadedTargetDirectory or nil;
+
 print(`[Silicon] Silicon Roblox Plugin v{Version} initialized!`);
 
 
@@ -130,6 +137,7 @@ local function SynchronizePersistedSettings(): ()
 		InitialSyncFromRS         = (Settings.InitialSyncFromRS == true),
 		ShowRibbonTab             = (Settings.ShowRibbonTab ~= false),
 		ConflictMode              = (Settings.ConflictMode or 'Both'),
+		TargetDirectory           = (Settings.TargetDirectory or ''),
 	});
 
 	if Response and (Response.clearRS == true) then
@@ -280,6 +288,7 @@ local ImportAction: PluginAction? = SafeCreatePluginAction(
 UIController = UIModule(plugin, {
 	ToggleSynchronization = function(Method: string): ()
 		if IsHTTPServerRunning() then
+			SynchronizePersistedSettings();
 			ToggleSynchronization(Method);
 		end
 
@@ -287,6 +296,8 @@ UIController = UIModule(plugin, {
 	end,
 	Export = function(): ()
 		if IsHTTPServerRunning() then
+			SynchronizePersistedSettings();
+
 			if ResolveConflicts then
 				ResolveConflicts();
 			end
@@ -302,6 +313,8 @@ UIController = UIModule(plugin, {
 	end,
 	Import = function(): ()
 		if IsHTTPServerRunning() then
+			SynchronizePersistedSettings();
+
 			if ResolveConflicts then
 				ResolveConflicts();
 			end
@@ -401,8 +414,36 @@ UIController = UIModule(plugin, {
 
 		return;
 	end,
+	GetTargetFolder = function(): (string)
+		return (Settings.TargetDirectory or '');
+	end,
+	SetTargetFolder = function(NewTargetFolder: string): ()
+		local TrimmedTarget: string = string.gsub(NewTargetFolder, '^%s*(.-)%s*$', '%1');
+		Settings.TargetDirectory = (TrimmedTarget ~= '') and TrimmedTarget or nil;
+		SavePersistedSetting('Silicon_TargetDirectory', TrimmedTarget);
+
+		task.spawn(function(): ()
+			SynchronizePersistedSettings();
+
+			return;
+		end);
+
+		if UIController then
+			if (TrimmedTarget ~= '') then
+				UIController.Log(`Target folder set to: {TrimmedTarget}`);
+			else
+				UIController.Log('Target folder reset to default (Silicon/Game).');
+			end
+		end
+
+		return;
+	end,
 	ClearProject = function(): ()
 		local ConnectedToIDE: boolean = IsHTTPServerRunning();
+
+		if ConnectedToIDE then
+			SynchronizePersistedSettings();
+		end
 
 		if (next(Connections) ~= nil) then
 			for i: number, Connection: RBXScriptConnection in Connections do
@@ -453,6 +494,7 @@ end);
 if BidirectionalAction then
 	BidirectionalAction.Triggered:Connect(function(): ()
 		if IsHTTPServerRunning() then
+			SynchronizePersistedSettings();
 			ToggleSynchronization('Bidirectional');
 		end
 
@@ -463,6 +505,7 @@ end
 if UnidirectionalAction then
 	UnidirectionalAction.Triggered:Connect(function(): ()
 		if IsHTTPServerRunning() then
+			SynchronizePersistedSettings();
 			ToggleSynchronization('Unidirectional');
 		end
 
@@ -473,6 +516,8 @@ end
 if ExportAction then
 	ExportAction.Triggered:Connect(function(): ()
 		if IsHTTPServerRunning() then
+			SynchronizePersistedSettings();
+
 			if ResolveConflicts then
 				ResolveConflicts();
 			end
@@ -491,6 +536,8 @@ end
 if ImportAction then
 	ImportAction.Triggered:Connect(function(): ()
 		if IsHTTPServerRunning() then
+			SynchronizePersistedSettings();
+
 			if ResolveConflicts then
 				ResolveConflicts();
 			end

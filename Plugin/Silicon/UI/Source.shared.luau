@@ -19,6 +19,8 @@ export type UIControllerCallbacks = {
 	SetShowRibbonTab:      ((boolean) -> ()),
 	GetConflictMode:       (() -> (string)),
 	SetConflictMode:       ((string) -> ()),
+	GetTargetFolder:       (() -> (string)),
+	SetTargetFolder:       ((string) -> ()),
 	ClearProject:          (() -> ()),
 };
 
@@ -546,7 +548,165 @@ return function(PluginInstance: Plugin, Callbacks: UIControllerCallbacks): (UICo
 
 	RefreshConflictSlider();
 
-	CreateSectionLabel('LIVE Modes', 7);
+	---> Target Folder input card (resolves to <TargetFolder>/Game on disk)
+	local CurrentTargetFolder: string = Callbacks.GetTargetFolder();
+
+	local function FormatTargetFolderPreview(RawTargetFolder: string): (string)
+		local TrimmedFolder: string = string.gsub(RawTargetFolder, '^%s*(.-)%s*$', '%1');
+
+		if (TrimmedFolder == '') then
+			return 'Default: Silicon/Game (e.g. C:/ -> C:/Game)';
+		end
+
+		local NormalizedFolder: string = string.gsub(TrimmedFolder, '\\', '/');
+		local TrimmedSlashes: string = string.gsub(NormalizedFolder, '/+$', '');
+		local LowerTrimmed: string = string.lower(TrimmedSlashes);
+		local ResolvedPreview: string = '';
+
+		if (LowerTrimmed == 'game') or (string.sub(LowerTrimmed, -5) == '/game') then
+			ResolvedPreview = TrimmedSlashes;
+		else
+			ResolvedPreview = `{TrimmedSlashes}/Game`;
+		end
+
+		return `Project path: {ResolvedPreview}`;
+	end
+
+	local TargetFolderCard: Frame = Instance.new('Frame');
+	TargetFolderCard.Name = 'TargetFolderCard';
+	TargetFolderCard.Size = UDim2.new(1.0, 0, 0, 76);
+	TargetFolderCard.LayoutOrder = 7;
+	TargetFolderCard.BackgroundColor3 = Theme:GetColor(Enum.StudioStyleGuideColor.InputFieldBackground);
+	TargetFolderCard.BorderSizePixel = 0;
+	TargetFolderCard.Parent = ScrollContainer;
+
+	CreateUICorner(6, TargetFolderCard);
+	local TargetFolderCardStroke: UIStroke = CreateUIStroke(Theme:GetColor(Enum.StudioStyleGuideColor.Border), 1, TargetFolderCard);
+	CreateUIPadding(6, 6, 10, 10, TargetFolderCard);
+
+	RegisterThemeColor(TargetFolderCard, 'BackgroundColor3', (Enum.StudioStyleGuideColor.InputFieldBackground));
+	RegisterThemeColor(TargetFolderCardStroke, 'Color', (Enum.StudioStyleGuideColor.Border));
+
+	local TargetFolderTitle: TextLabel = Instance.new('TextLabel');
+	TargetFolderTitle.Name = 'TargetFolderTitle';
+	TargetFolderTitle.Size = UDim2.new(1.0, 0, 0, 16);
+	TargetFolderTitle.Position = UDim2.fromOffset(0, 0);
+	TargetFolderTitle.BackgroundTransparency = 1.0;
+	TargetFolderTitle.Text = 'Target Folder';
+	TargetFolderTitle.TextColor3 = Theme:GetColor(Enum.StudioStyleGuideColor.MainText);
+	TargetFolderTitle.TextXAlignment = (Enum.TextXAlignment.Left);
+	TargetFolderTitle.Font = (Enum.Font.GothamBold);
+	TargetFolderTitle.TextSize = 12;
+	TargetFolderTitle.Parent = TargetFolderCard;
+
+	RegisterThemeColor(TargetFolderTitle, 'TextColor3', (Enum.StudioStyleGuideColor.MainText));
+
+	local TargetFolderSub: TextLabel = Instance.new('TextLabel');
+	TargetFolderSub.Name = 'TargetFolderSub';
+	TargetFolderSub.Size = UDim2.new(1.0, 0, 0, 16);
+	TargetFolderSub.Position = UDim2.fromOffset(0, 16);
+	TargetFolderSub.BackgroundTransparency = 1.0;
+	TargetFolderSub.Text = FormatTargetFolderPreview(CurrentTargetFolder);
+	TargetFolderSub.TextColor3 = Theme:GetColor(Enum.StudioStyleGuideColor.SubText);
+	TargetFolderSub.TextXAlignment = (Enum.TextXAlignment.Left);
+	TargetFolderSub.Font = (Enum.Font.Gotham);
+	TargetFolderSub.TextSize = 10;
+	TargetFolderSub.TextTruncate = (Enum.TextTruncate.AtEnd);
+	TargetFolderSub.Parent = TargetFolderCard;
+
+	RegisterThemeColor(TargetFolderSub, 'TextColor3', (Enum.StudioStyleGuideColor.SubText));
+
+	local TargetInputContainer: Frame = Instance.new('Frame');
+	TargetInputContainer.Name = 'TargetInputContainer';
+	TargetInputContainer.Size = UDim2.new(1.0, -56, 0, 26);
+	TargetInputContainer.Position = UDim2.fromOffset(0, 36);
+	TargetInputContainer.BackgroundColor3 = Theme:GetColor(Enum.StudioStyleGuideColor.MainBackground);
+	TargetInputContainer.BorderSizePixel = 0;
+	TargetInputContainer.ClipsDescendants = true;
+	TargetInputContainer.Parent = TargetFolderCard;
+
+	CreateUICorner(4, TargetInputContainer);
+	local TargetInputStroke: UIStroke = CreateUIStroke(Theme:GetColor(Enum.StudioStyleGuideColor.Border), 1, TargetInputContainer);
+	CreateUIPadding(0, 0, 8, 8, TargetInputContainer);
+
+	RegisterThemeColor(TargetInputContainer, 'BackgroundColor3', (Enum.StudioStyleGuideColor.MainBackground));
+	RegisterThemeColor(TargetInputStroke, 'Color', (Enum.StudioStyleGuideColor.Border));
+
+	local TargetFolderInput: TextBox = Instance.new('TextBox');
+	TargetFolderInput.Name = 'TargetFolderInput';
+	TargetFolderInput.Size = UDim2.fromScale(1.0, 1.0);
+	TargetFolderInput.BackgroundTransparency = 1.0;
+	TargetFolderInput.ClearTextOnFocus = false;
+	TargetFolderInput.Text = CurrentTargetFolder;
+	TargetFolderInput.PlaceholderText = 'Default (Silicon/Game) — e.g. C:/';
+	TargetFolderInput.PlaceholderColor3 = Theme:GetColor(Enum.StudioStyleGuideColor.DimmedText);
+	TargetFolderInput.TextColor3 = Theme:GetColor(Enum.StudioStyleGuideColor.MainText);
+	TargetFolderInput.TextXAlignment = (Enum.TextXAlignment.Left);
+	TargetFolderInput.Font = (Enum.Font.RobotoMono or Enum.Font.Code);
+	TargetFolderInput.TextSize = 11;
+	TargetFolderInput.TextTruncate = (Enum.TextTruncate.AtEnd);
+	TargetFolderInput.Parent = TargetInputContainer;
+
+	RegisterThemeColor(TargetFolderInput, 'TextColor3', (Enum.StudioStyleGuideColor.MainText));
+	RegisterThemeColor(TargetFolderInput, 'PlaceholderColor3', (Enum.StudioStyleGuideColor.DimmedText));
+
+	local TargetSetButton: TextButton = Instance.new('TextButton');
+	TargetSetButton.Name = 'TargetSetButton';
+	TargetSetButton.Size = UDim2.fromOffset(50, 26);
+	TargetSetButton.Position = UDim2.new(1.0, -50, 0, 36);
+	TargetSetButton.BackgroundColor3 = Theme:GetColor(Enum.StudioStyleGuideColor.Button);
+	TargetSetButton.BorderSizePixel = 0;
+	TargetSetButton.AutoButtonColor = true;
+	TargetSetButton.Text = 'Set';
+	TargetSetButton.TextColor3 = Theme:GetColor(Enum.StudioStyleGuideColor.ButtonText);
+	TargetSetButton.Font = (Enum.Font.GothamMedium);
+	TargetSetButton.TextSize = 11;
+	TargetSetButton.Parent = TargetFolderCard;
+
+	CreateUICorner(4, TargetSetButton);
+	local TargetSetStroke: UIStroke = CreateUIStroke(Theme:GetColor(Enum.StudioStyleGuideColor.Border), 1, TargetSetButton);
+
+	RegisterThemeColor(TargetSetButton, 'BackgroundColor3', (Enum.StudioStyleGuideColor.Button));
+	RegisterThemeColor(TargetSetButton, 'TextColor3', (Enum.StudioStyleGuideColor.ButtonText));
+	RegisterThemeColor(TargetSetStroke, 'Color', (Enum.StudioStyleGuideColor.Border));
+
+	local function ApplyTargetFolderInput(): ()
+		local RawInput: string = (TargetFolderInput.Text);
+		local TrimmedInput: string = string.gsub(RawInput, '^%s*(.-)%s*$', '%1');
+
+		if (RawInput ~= TrimmedInput) then
+			TargetFolderInput.Text = TrimmedInput;
+		end
+
+		TargetFolderSub.Text = FormatTargetFolderPreview(TrimmedInput);
+
+		if (TrimmedInput ~= CurrentTargetFolder) then
+			CurrentTargetFolder = TrimmedInput;
+			Callbacks.SetTargetFolder(TrimmedInput);
+		end
+
+		return;
+	end
+
+	TargetFolderInput:GetPropertyChangedSignal('Text'):Connect(function(): ()
+		TargetFolderSub.Text = FormatTargetFolderPreview((TargetFolderInput.Text));
+
+		return;
+	end);
+
+	TargetFolderInput.FocusLost:Connect(function(_: boolean): ()
+		ApplyTargetFolderInput();
+
+		return;
+	end);
+
+	TargetSetButton.MouseButton1Click:Connect(function(): ()
+		ApplyTargetFolderInput();
+
+		return;
+	end);
+
+	CreateSectionLabel('LIVE Modes', 8);
 
 	local function CreateLiveModeCard(
 		Name: string,
@@ -620,7 +780,7 @@ return function(PluginInstance: Plugin, Callbacks: UIControllerCallbacks): (UICo
 		Color3.fromRGB(0, 140, 90),
 		Color3.fromRGB(0, 180, 115),
 		'Bidirectional',
-		8
+		9
 	);
 
 	local UnidirectionalCard: TextButton, UnidirectionalStroke: UIStroke = CreateLiveModeCard(
@@ -630,13 +790,13 @@ return function(PluginInstance: Plugin, Callbacks: UIControllerCallbacks): (UICo
 		Color3.fromRGB(25, 105, 165),
 		Color3.fromRGB(45, 145, 215),
 		'Unidirectional',
-		9
+		10
 	);
 
 	local StopButton: TextButton = Instance.new('TextButton');
 	StopButton.Name = 'StopButton';
 	StopButton.Size = UDim2.new(1.0, 0, 0, 36);
-	StopButton.LayoutOrder = 10;
+	StopButton.LayoutOrder = 11;
 	StopButton.BackgroundColor3 = Color3.fromRGB(180, 40, 40);
 	StopButton.BorderSizePixel = 0;
 	StopButton.Visible = false;
@@ -659,12 +819,12 @@ return function(PluginInstance: Plugin, Callbacks: UIControllerCallbacks): (UICo
 		return;
 	end);
 
-	CreateSectionLabel('Non-LIVE Modes', 11);
+	CreateSectionLabel('Non-LIVE Modes', 12);
 
 	local OneShotRow: Frame = Instance.new('Frame');
 	OneShotRow.Name = 'OneShotRow';
 	OneShotRow.Size = UDim2.new(1.0, 0, 0, 40);
-	OneShotRow.LayoutOrder = 12;
+	OneShotRow.LayoutOrder = 13;
 	OneShotRow.BackgroundTransparency = 1.0;
 	OneShotRow.Parent = ScrollContainer;
 
@@ -732,14 +892,14 @@ return function(PluginInstance: Plugin, Callbacks: UIControllerCallbacks): (UICo
 		return;
 	end, 2);
 
-	CreateSectionLabel('PROJECT & RIBBON', 13);
+	CreateSectionLabel('PROJECT & RIBBON', 14);
 
 	local RibbonTabVisible: boolean = Callbacks.GetShowRibbonTab();
 
 	local RibbonToggleButton: TextButton = Instance.new('TextButton');
 	RibbonToggleButton.Name = 'RibbonToggleButton';
 	RibbonToggleButton.Size = UDim2.new(1.0, 0, 0, 36);
-	RibbonToggleButton.LayoutOrder = 14;
+	RibbonToggleButton.LayoutOrder = 15;
 	RibbonToggleButton.BackgroundColor3 = Theme:GetColor(Enum.StudioStyleGuideColor.Button);
 	RibbonToggleButton.BorderSizePixel = 0;
 	RibbonToggleButton.AutoButtonColor = true;
@@ -767,7 +927,7 @@ return function(PluginInstance: Plugin, Callbacks: UIControllerCallbacks): (UICo
 	local ClearProjectButton: TextButton = Instance.new('TextButton');
 	ClearProjectButton.Name = 'ClearProjectButton';
 	ClearProjectButton.Size = UDim2.new(1.0, 0, 0, 36);
-	ClearProjectButton.LayoutOrder = 15;
+	ClearProjectButton.LayoutOrder = 16;
 	ClearProjectButton.BackgroundColor3 = Color3.fromRGB(130, 32, 36);
 	ClearProjectButton.BorderSizePixel = 0;
 	ClearProjectButton.AutoButtonColor = true;
@@ -903,12 +1063,12 @@ return function(PluginInstance: Plugin, Callbacks: UIControllerCallbacks): (UICo
 		return;
 	end);
 
-	CreateSectionLabel('ACTIVITY LOG', 16);
+	CreateSectionLabel('ACTIVITY LOG', 17);
 
 	local LogCard: Frame = Instance.new('Frame');
 	LogCard.Name = 'LogCard';
 	LogCard.Size = UDim2.new(1.0, 0, 0, 88);
-	LogCard.LayoutOrder = 17;
+	LogCard.LayoutOrder = 18;
 	LogCard.BackgroundColor3 = Theme:GetColor(Enum.StudioStyleGuideColor.InputFieldBackground);
 	LogCard.BorderSizePixel = 0;
 	LogCard.Parent = ScrollContainer;

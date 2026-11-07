@@ -1161,6 +1161,7 @@ local function Import(IsLIVE: boolean?): ()
 	Connect.PostSettings({
 		SynchronizeAllDescendants = LocalSynchronizeAllDescendants,
 		SyncAllDescendants        = LocalSynchronizeAllDescendants,
+		TargetDirectory           = (Settings.TargetDirectory or ''),
 	});
 
 	local RemoteSettings: any = Connect.GetSettings();

@@ -35,11 +35,22 @@ SiliconScriptDir: str = os.path.dirname(os.path.abspath(__file__));
 def ResolveGameBasePath(ExplicitTarget: Optional[str] = None) -> (str):
     Target: Optional[str] = ExplicitTarget;
 
-    if not Target and ('Settings' in globals()) and isinstance(Settings, dict):
-        Target = Settings.get('TargetDirectory') or Settings.get('Target');
+    if (Target is None) and ('Settings' in globals()) and isinstance(Settings, dict):
+        Target = Settings.get('TargetDirectory') or Settings.get('TargetFolder') or Settings.get('Target');
 
-    if Target:
-        AbsExplicit: str = os.path.abspath(Target);
+    if (Target is not None) and (str(Target).strip() != ''):
+        CleanTarget: str = str(Target).strip();
+
+        if (len(CleanTarget) == 2) and CleanTarget[0].isalpha() and (CleanTarget[1] == ':'):
+            CleanTarget = f'{CleanTarget}/';
+
+        AbsExplicit: str = os.path.abspath(CleanTarget);
+        TrimmedTarget: str = AbsExplicit.rstrip('/\\');
+        TargetLeaf: str = os.path.basename(TrimmedTarget);
+
+        if (TargetLeaf.lower() != 'game'):
+            AbsExplicit = os.path.join(AbsExplicit, 'Game');
+
         os.makedirs(AbsExplicit, exist_ok = True);
 
         return AbsExplicit;
@@ -516,6 +527,109 @@ def ResolvePropertiesFileTarget(ObjectDir: str) -> (Tuple[str, str, bool]):
     else:
         return (PrefPath, PrefName, (PrefExt == 'yaml'));
 
+def SetTargetDirectory(NewTargetDirectory: Optional[str], Silent: bool = False) -> (str):
+    global BasePath, KnownDirectories;
+
+    CleanTarget: Optional[str] = (
+        str(NewTargetDirectory).strip()
+        if ((NewTargetDirectory is not None) and (str(NewTargetDirectory).strip() != ''))
+        else None
+    );
+
+    Settings['TargetDirectory'] = CleanTarget;
+
+    SettingsYAMLPath: str = os.path.join(SiliconScriptDir, 'Settings.yaml');
+
+    if os.path.isfile(SettingsYAMLPath):
+        try:
+            with open(SettingsYAMLPath, 'r', encoding = 'utf-8') as SettingsReader:
+                YAMLLines: List[str] = SettingsReader.readlines();
+
+            UpdatedLines: List[str] = [ ];
+            ReplacedLine: bool = False;
+            EscapedTarget: str = (CleanTarget or '').replace("'", "''");
+            FormattedYAMLValue: str = '~' if (CleanTarget is None) else f"'{EscapedTarget}'";
+
+            for RawLine in YAMLLines:
+                StrippedLine: str = RawLine.lstrip();
+
+                if StrippedLine.startswith('TargetDirectory'):
+                    CommentSuffix: str = '';
+
+                    if ('#' in RawLine):
+                        CommentIndex: int = RawLine.index('#');
+                        CommentSuffix = f'        {RawLine[CommentIndex:].rstrip()}';
+
+                    NewLine: str = f'TargetDirectory               : {FormattedYAMLValue}{CommentSuffix}\n';
+
+                    if (NewLine != RawLine):
+                        ReplacedLine = True;
+
+                    UpdatedLines.append(NewLine);
+
+                else:
+                    UpdatedLines.append(RawLine);
+
+            if ReplacedLine:
+                with open(SettingsYAMLPath, 'w', encoding = 'utf-8') as SettingsWriter:
+                    SettingsWriter.writelines(UpdatedLines);
+
+        except Exception as YAMLError:
+            if not Silent:
+                LogException(YAMLError, f'update TargetDirectory in {SettingsYAMLPath}!');
+
+    NewBasePath: str = ResolveGameBasePath(CleanTarget);
+    PreviousBasePath: str = BasePath;
+
+    if (os.path.normcase(os.path.abspath(NewBasePath)) != os.path.normcase(os.path.abspath(PreviousBasePath))):
+        with SuppressionLock:
+            BasePath = NewBasePath;
+            FileHashes.clear();
+            FileMTimes.clear();
+            KnownDirectories.clear();
+            SuppressedHashes.clear();
+
+            if os.path.isdir(BasePath):
+                for RootPath, Dirs, Files in os.walk(BasePath):
+                    Dirs[:] = [Directory for Directory in Dirs if (Directory not in IgnoredDirectories) and (not IsPathIgnored(os.path.relpath(os.path.join(RootPath, Directory), BasePath)))];
+                    RelDir: str = os.path.relpath(RootPath, BasePath).replace('\\', '/');
+
+                    if (RelDir != '.') and (not IsPathIgnored(RelDir)):
+                        KnownDirectories.add(RelDir);
+
+                    for FileName in Files:
+                        FilePath: str = os.path.join(RootPath, FileName);
+                        RelPath: str = os.path.relpath(FilePath, BasePath).replace('\\', '/');
+
+                        if IsPathIgnored(RelPath):
+                            continue;
+
+                        IsProperties: bool = (FileName == PropertiesFileName) or (FileName == 'Properties.json') or (FileName == 'Properties.yaml') or (FileName == '__Properties__.yaml');
+                        IsSource: bool = FileName.startswith('Source.') or FileName.startswith('__Source__.') or (FileName.endswith('.luau') or FileName.endswith('.lua'));
+
+                        if not (IsProperties or IsSource):
+                            continue;
+
+                        if IsProperties:
+                            ResolvedPropsPath: str = ResolvePropertiesFileTarget(RootPath)[0];
+
+                            if (FilePath != ResolvedPropsPath) and os.path.isfile(ResolvedPropsPath):
+                                continue;
+
+                        try:
+                            FileHashes[RelPath] = ComputeFileSHA256(FilePath);
+                            FileMTimes[RelPath] = os.path.getmtime(FilePath);
+
+                        except OSError:
+                            pass;
+
+        print(f'[Silicon Server] Target folder updated -> Project path: {BasePath}');
+
+    elif not Silent:
+        print(f'[Silicon Server] Target project path: {BasePath}');
+
+    return BasePath;
+
 def WatchLoop() -> (None):
     global KnownDirectories;
 
@@ -529,19 +643,23 @@ def WatchLoop() -> (None):
                 LastRibbonCheckTime = NowTime;
                 SetSiliconRibbonTabVisible((Settings.get('ShowRibbonTab', True) is not False), True);
 
+            ActiveBasePath: str = BasePath;
             CurrentFiles: Set[str] = set();
             CurrentDirs: Set[str] = set();
 
-            for RootPath, Dirs, Files in os.walk(BasePath):
-                Dirs[:] = [Directory for Directory in Dirs if (Directory not in IgnoredDirectories) and (not IsPathIgnored(os.path.relpath(os.path.join(RootPath, Directory), BasePath)))];
-                RelDir: str = os.path.relpath(RootPath, BasePath).replace('\\', '/');
+            for RootPath, Dirs, Files in os.walk(ActiveBasePath):
+                if (ActiveBasePath != BasePath):
+                    break;
+
+                Dirs[:] = [Directory for Directory in Dirs if (Directory not in IgnoredDirectories) and (not IsPathIgnored(os.path.relpath(os.path.join(RootPath, Directory), ActiveBasePath)))];
+                RelDir: str = os.path.relpath(RootPath, ActiveBasePath).replace('\\', '/');
 
                 if (RelDir != '.') and (not IsPathIgnored(RelDir)):
                     CurrentDirs.add(RelDir);
 
                 for FileName in Files:
                     FilePath: str = os.path.join(RootPath, FileName);
-                    RelPath: str = os.path.relpath(FilePath, BasePath).replace('\\', '/');
+                    RelPath: str = os.path.relpath(FilePath, ActiveBasePath).replace('\\', '/');
 
                     if IsPathIgnored(RelPath):
                         continue;
@@ -628,6 +746,9 @@ def WatchLoop() -> (None):
                                 );
 
             with SuppressionLock:
+                if (ActiveBasePath != BasePath):
+                    continue;
+
                 DeletedFiles: Set[str] = (set(FileHashes.keys()) - CurrentFiles);
 
                 for DeletedPath in DeletedFiles:
@@ -1054,8 +1175,18 @@ def GetHandler(POSTEnabled: Optional[bool] = True, GETEnabled: Optional[bool] = 
                         Settings['ShowRibbonTab'] = RibbonVisible;
                         SetSiliconRibbonTabVisible(RibbonVisible, (PreviousRibbonVisible == RibbonVisible));
 
+                    if ('TargetDirectory' in NewSettings) or ('TargetFolder' in NewSettings):
+                        RawTarget: Any = NewSettings.get('TargetDirectory') if ('TargetDirectory' in NewSettings) else NewSettings.get('TargetFolder');
+                        CleanTargetVal: Optional[str] = (
+                            str(RawTarget).strip()
+                            if ((RawTarget is not None) and (str(RawTarget).strip() != ''))
+                            else None
+                        );
+                        PreviousTarget: Optional[str] = Settings.get('TargetDirectory');
+                        SetTargetDirectory(CleanTargetVal, Silent = (PreviousTarget == CleanTargetVal));
+
                     ShouldClearRS: bool = ConsumePendingRSClear();
-                    ResponsePayload = json.dumps({ 'success': True, 'clearRS': ShouldClearRS }).encode('utf-8');
+                    ResponsePayload = json.dumps({ 'success': True, 'clearRS': ShouldClearRS, 'resolvedBasePath': BasePath }).encode('utf-8');
                     self.send_response(200);
                     self.send_header('Content-Type', 'application/json');
                     self.send_header('Content-Length', str(len(ResponsePayload)));
@@ -1421,6 +1552,7 @@ def LoadSettings(ExplicitSettingsPath: Optional[str] = None) -> (Dict[str, Any])
 
 
 Settings: Dict[str, Any] = LoadSettings();
+BasePath = ResolveGameBasePath();
 PN: str = Settings.get('PropertiesName', 'Properties');
 SN: str = Settings.get('SourceName', 'Source');
 PropertiesFileExtension: str = Settings.get('PropertiesFileExtension', 'yaml').lower();
@@ -1434,26 +1566,28 @@ RecycleBinFolderName: str = Settings.get('RecycleBinFolderName', Settings.get('R
 
 
 
-def Import(Data: Dict[str, Any], Path: str = BasePath, IsLIVE: bool = False) -> (None):
+def Import(Data: Dict[str, Any], Path: Optional[str] = None, IsLIVE: bool = False) -> (None):
+    TargetPath: str = Path or BasePath;
+
     if not IsLIVE and Settings.get('CleanUpBeforeImportInIDE', False):
         if os.path.isdir(BasePath):
             for ImportedServiceFolder in os.listdir(BasePath):
                 DeletePath(os.path.join(BasePath, ImportedServiceFolder));
 
     for Key, Value in Data.items():
-        NewPath: str = os.path.join(Path, Key);
+        NewPath: str = os.path.join(TargetPath, Key);
 
         if (Key == SN):
             try:
-                with open(os.path.join(Path, SourceFileName), 'w', encoding = 'utf-8') as File:
+                with open(os.path.join(TargetPath, SourceFileName), 'w', encoding = 'utf-8') as File:
                     File.write(Value);
 
             except Exception as Error:
-                LogException(Error, f'write Source File for {Path}!');
+                LogException(Error, f'write Source File for {TargetPath}!');
 
         elif (Key == PN):
             try:
-                PropsFilePath, _, IsActualYAML = ResolvePropertiesFileTarget(Path);
+                PropsFilePath, _, IsActualYAML = ResolvePropertiesFileTarget(TargetPath);
                 with open(PropsFilePath, 'w', encoding = 'utf-8') as File:
                     if IsActualYAML:
                         yaml.dump(Value, File, default_flow_style = False, allow_unicode = True, sort_keys = False);
@@ -1462,7 +1596,7 @@ def Import(Data: Dict[str, Any], Path: str = BasePath, IsLIVE: bool = False) -> 
                         json.dump(Value, File, indent = 2);
 
             except Exception as Error:
-                LogException(Error, f'write Properties File for {Path}!');
+                LogException(Error, f'write Properties File for {TargetPath}!');
 
         else:
             os.makedirs(NewPath, exist_ok = True);

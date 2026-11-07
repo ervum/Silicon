@@ -377,6 +377,7 @@ local function SynchronizeBidirectional(): (RBXScriptConnection, RBXScriptConnec
 		SyncAllDescendants        = ShouldSynchronizeAllDescendants,
 		InitialSyncFromRS         = InitialFromRS,
 		ConflictMode              = ConflictPolicy,
+		TargetDirectory           = (Settings.TargetDirectory or ''),
 	});
 
 	ResolveSynchronizationConflicts();
@@ -414,6 +415,7 @@ local function SynchronizeUnidirectional(): (RBXScriptConnection)
 		SyncAllDescendants        = ShouldSynchronizeAllDescendants,
 		InitialSyncFromRS         = InitialFromRS,
 		ConflictMode              = ConflictPolicy,
+		TargetDirectory           = (Settings.TargetDirectory or ''),
 	});
 
 	ResolveSynchronizationConflicts();
